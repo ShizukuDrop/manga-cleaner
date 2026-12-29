@@ -2,6 +2,14 @@ import onnxruntime as ort
 import numpy as np
 from src.utils.logger import logger
 
+# Load the CUDA-12 cuDNN/cuBLAS DLLs that ship in the nvidia-*-cu12 pip wheels,
+# so CUDAExecutionProvider can initialize on the 5080 (otherwise ORT silently
+# falls back to CPU). No-op on builds without preload_dlls.
+try:
+    ort.preload_dlls()
+except Exception:
+    pass
+
 #/////////////////////////////////#
 #   HARDWARE-AWARE ONNX ENGINE    #
 #/////////////////////////////////#
@@ -25,11 +33,12 @@ class ONNXEngine:
                 }
                 
                 self.session = ort.InferenceSession(
-                    model_path, 
+                    model_path,
                     sess_options=sess_opt,
                     providers=[('CUDAExecutionProvider', cuda_options), 'CPUExecutionProvider']
                 )
-                self.device = "GPU"
+                # honest label: ORT silently drops CUDA -> CPU if its DLLs fail
+                self.device = "GPU" if 'CUDAExecutionProvider' in self.session.get_providers() else "CPU (CUDA failed)"
                 success = True
             except Exception as e:
                 logger.warning(f"CUDA initialization error: {e}")
